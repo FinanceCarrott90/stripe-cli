@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/getsentry/sentry-go"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
@@ -104,6 +105,15 @@ func showSuggestion() {
 func Execute(ctx context.Context) {
 	telemetryMetadata := stripe.NewEventMetadata()
 	updatedCtx := stripe.WithEventMetadata(ctx, telemetryMetadata)
+
+	// Instrument AI Agent Monitoring
+	if telemetryMetadata.AIAgent != "" {
+		span := sentry.StartSpan(ctx, "gen_ai.invoke_agent", sentry.WithTransactionName(fmt.Sprintf("invoke_agent %s", telemetryMetadata.AIAgent)))
+		span.SetData("gen_ai.agent.name", telemetryMetadata.AIAgent)
+		span.SetData("gen_ai.request.model", "stripe-cli") // The "model" here is the CLI itself
+		defer span.Finish()
+		updatedCtx = span.Context()
+	}
 
 	rootCmd.SetUsageTemplate(getUsageTemplate())
 	rootCmd.SetVersionTemplate(version.Template)
